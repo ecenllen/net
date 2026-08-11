@@ -16,6 +16,7 @@ import com.yingyongduoduo.ad.net.common.vo.UserPassword;
 import com.yingyongduoduo.ad.net.constants.Constant;
 import com.yingyongduoduo.ad.net.constants.FeatureEnum;
 import com.yingyongduoduo.ad.net.constants.SysConfigEnum;
+import com.yingyongduoduo.ad.net.util.AESUtil;
 import com.yingyongduoduo.ad.net.util.GsonUtil;
 import com.yingyongduoduo.ad.net.util.SharePreferenceUtils;
 import com.google.gson.reflect.TypeToken;
@@ -25,6 +26,7 @@ import org.json.JSONObject;
 
 import java.nio.ByteBuffer;
 import java.nio.charset.Charset;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -112,15 +114,42 @@ public class CacheUtils {
         edit.apply();
     }
 
+    private static String encryptRefreshTokenKey = "VFR1pK95XZ2bm1rv5iQtww==";
+
     public static void setLoginData(LoginVO loginData) {
-        String json = GsonUtil.toJson(loginData);
 
-        isLoginSuccess.set(!TextUtils.isEmpty(json));
+        try {
+            String encryptToken = loginData.getEncryptedRefreshToken();
+            if (!TextUtils.isEmpty(loginData.getEncryptedRefreshToken())) {
+                encryptToken = AESUtil.encrypt(encryptToken, encryptRefreshTokenKey);
+                loginData.setEncryptedRefreshToken(encryptToken);
+            }
 
-        getPublicPreferences().edit()
-                .putString("loginData", json)
-                .putString("loginData.token", loginData.getToken())
-                .apply();
+            String musicVersion = loginData.getConfig(SysConfigEnum.AITOOL_MUSIC_VERSION);
+            if (!TextUtils.isEmpty(musicVersion))
+                Constant.mvVersion = musicVersion;
+
+            int maxLoadingCount = loginData.getConfigInt(SysConfigEnum.AITOOL_MUSIC_MAXCOUNT.getKeyName(), 0);
+            if (maxLoadingCount > 0)
+                Constant.maxLoadingCount = maxLoadingCount;
+
+            String json = GsonUtil.toJson(loginData);
+            isLoginSuccess.set(!TextUtils.isEmpty(json));
+
+            getPublicPreferences().edit()
+                    .putString("loginData", json)
+                    .putString("loginData.token", loginData.getToken())
+                    .putString("loginData.refreshtoken", encryptToken) //一键登录token
+                    .putString("loginData.configs", GsonUtil.toJson(loginData.getConfigs())) //一键登录token
+                    .apply();
+        } catch (Exception e) {
+            getPublicPreferences().edit()
+                    .putString("loginData", GsonUtil.toJson(loginData))
+                    .putString("loginData.token", loginData.getToken())
+                    .putString("loginData.refreshtoken", loginData.getEncryptedRefreshToken()) //一键登录token
+                    .putString("loginData.configs", GsonUtil.toJson(loginData.getConfigs())) //一键登录token
+                    .apply();
+        }
 
     }
 
@@ -132,6 +161,39 @@ public class CacheUtils {
     public static String getBaiduToken(String productAndFeature) {
         return getPublicPreferences().getString("baiduToken" + productAndFeature, "");
     }
+
+    /**
+     * 不添加AIGC 提示音， true 不添加
+     *
+     * @return
+     */
+    public static boolean notAddAIGCVoice() {
+
+        if (CacheUtils.getOrderListSize() > 0) {
+            return true;
+        }
+        //后台添加用户名单，可以不添加显式标识音
+        String notaigcUsername = CacheUtils.getConfig(SysConfigEnum.AITOOL_MUSIC_NOTAIGC_USERNAME);
+        if (!TextUtils.isEmpty(notaigcUsername)) {
+            String[] split = notaigcUsername.split(",");
+            for (String s : split) {
+                if (!TextUtils.isEmpty(s) && (s.equals(CacheUtils.getUserPassword().getUserName())) ||
+                        s.contains("***")) {//配上三个***，则全部都不会添加AIGC音（嘟嘟嘟声音）
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    public static void setOrderListSize(int orderSize) {
+        SharePreferenceUtils.put("orderSize", orderSize);
+    }
+
+    public static int getOrderListSize() {
+        return (int) SharePreferenceUtils.get("orderSize", 0);
+    }
+
 
     public static boolean isBaiduTokenValid(String token) {
 //        String token = getBaiduToken(feature);24.96f32e0c7b9a63fbf3670b509d393292.2592000.1719472733.282335-62993868
@@ -180,13 +242,20 @@ public class CacheUtils {
             return new LoginVO();
         }
         try {
-            return GsonUtil.fromJson(json, new TypeToken<LoginVO>() {
+            LoginVO loginVo = GsonUtil.fromJson(json, new TypeToken<LoginVO>() {
             }.getType());
+            String decrypt = AESUtil.decrypt(loginVo.getEncryptedRefreshToken(), encryptRefreshTokenKey);
+            loginVo.setEncryptedRefreshToken(decrypt);
+            return loginVo;
 
         } catch (Exception e) {
-            e.printStackTrace();
+            try {
+                return GsonUtil.fromJson(json, new TypeToken<LoginVO>() {
+                }.getType());
+            } catch (Exception exception) {
+                return new LoginVO();
+            }
         }
-        return new LoginVO();
 
     }
 
@@ -245,15 +314,39 @@ public class CacheUtils {
         return false;
     }
 
+    public static Map<String, String> getConfigMap() {
+        String configs = getPublicPreferences().getString("loginData.configs", "");
+        if (TextUtils.isEmpty(configs)) return new HashMap<>();
+
+        try {
+            Map<String, String> configsMap = GsonUtil.fromJson(configs, new TypeToken<Map<String, String>>() {
+            }.getType());
+            if (configsMap != null)
+                return configsMap;
+            else
+                return new HashMap<>();
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return new HashMap<>();
+    }
+
     public static String getConfig(String configName, String defaultValue) {
-        return getLoginData().getConfig(configName, defaultValue);
-//        return getPublicPreferences().getString(configName, defaultValue);
+
+        try {
+            Map<String, String> configsMap = getConfigMap();
+            if (configsMap != null && configsMap.containsKey(configName))
+                return configsMap.get(configName);
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return defaultValue;
+//        return getLoginData().getConfig(configName, defaultValue);
     }
 
 
     public static String getConfig(SysConfigEnum configEnum) {
-        return getLoginData().getConfig(configEnum.getKeyName(), configEnum.getValue());
-//        return getPublicPreferences().getString(configEnum.getKeyName(), configEnum.getValue());
+        return getConfig(configEnum.getKeyName(), configEnum.getValue());
     }
 
     public static int getConfigInt(String configName, int defaultValue) {

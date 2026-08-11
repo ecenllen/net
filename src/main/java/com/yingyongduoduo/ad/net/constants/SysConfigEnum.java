@@ -16,6 +16,20 @@ public enum SysConfigEnum {
     AITOOL_TEXT_CENSOR("aitool_enable_textcensor", "false", "AI工具，文本审核"),
     AITOOL_BLACK_WORDS("aitool_black_words", "", "屏蔽词"),
 
+    /**
+     * 音乐模型版，有3个版本 chirp-v3-0;chirp-v3-5;chirp-v4;chirp-auk（v4.5）;chirp-bluejay（v4.5+）
+     */
+    AITOOL_MUSIC_VERSION("aitool_music_version", "", "SUNO-音乐模型版"),
+
+    AITOOL_MUSIC_MAXCOUNT("aitool_music_maxcount", "", "SUNO-音乐最大同时生成任务数"),
+
+    AITOOL_MUSIC_SYSTEM_TIPS("aitool_music_system_tips", "", "AI音乐首页系统提示跑马灯"),
+
+    AITOOL_MUSIC_NOTAIGC_USERNAME("aitool_music_notaigc_username", "", "AI音乐不添加显式提示音的用户名"),
+
+    AITOOL_ContentProducer("aitool_content_producer", "深圳市豆源智慧科技有限公司", "元数据-内容提供者"),
+
+
     AITOOL_CONTINUOUS_CHAT_COUNT("aitool_continuous_chat_count","5","连续对话次数"),
 
     NEED_SMS("need_sms_verification_code", "false", "是否始终短信验证登陆"),

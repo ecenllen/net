@@ -12,6 +12,7 @@ public class LoginVO {
     private String token;
     private String userName;
     private String userId;
+    private String encryptedRefreshToken;
     private List<UserFeatureVO> userFeatures;
     private Map<String, String> configs = new HashMap<>();
 
@@ -26,6 +27,14 @@ public class LoginVO {
     public LoginVO setUserId(String userId) {
         this.userId = userId;
         return this;
+    }
+
+    public String getEncryptedRefreshToken() {
+        return encryptedRefreshToken;
+    }
+
+    public void setEncryptedRefreshToken(String encryptedRefreshToken) {
+        this.encryptedRefreshToken = encryptedRefreshToken;
     }
 
     public void setToken(String token) {
@@ -49,6 +58,8 @@ public class LoginVO {
     }
 
     public Map<String, String> getConfigs() {
+        if(configs == null)
+            configs = new HashMap<>();
         return configs;
     }
 
